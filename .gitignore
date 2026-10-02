@@ -1,0 +1,9 @@
+# OS / editor
+.DS_Store
+
+# Local environment overrides (compose defaults live in docker-compose.yml)
+.env.local
+.env.*.local
+
+# Logs
+*.log
