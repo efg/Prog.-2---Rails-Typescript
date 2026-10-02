@@ -3,6 +3,7 @@ name: ts-ror-dev
 # Vanilla Docker Compose development stack.
 # - db:       MySQL 8.4 (T1)
 # - api:      Rails 8.1 API on Ruby 3.4 (T2)
+# - frontend: Vite 8 + React 19 dev server with HMR (T4)
 #
 # NOTE on source paths (sandboxed environments only): some sandboxes run the
 # Docker CLI and the Docker daemon in different filesystem namespaces.
@@ -60,6 +61,23 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  frontend:
+    image: node:24
+    working_dir: /app
+    # Vite dev server with HMR (vite.config.js: host 0.0.0.0, port 5173).
+    command: ["npm", "run", "dev"]
+    ports:
+      # Host port defaults to 5174 in this workspace (host 5173 is taken by an
+      # unrelated local Vite); override with FRONTEND_HOST_PORT if needed.
+      - "${FRONTEND_HOST_PORT:-5174}:5173"
+    volumes:
+      # Live HMR: host file edits are picked up by the running dev server.
+      # node_modules lives in this same mounted tree (installed once with
+      # `npm install`), so no extra volume is needed.
+      - ${FRONTEND_SRC:-./frontend}:/app
+    depends_on:
+      - api
 
 volumes:
   db_data:
