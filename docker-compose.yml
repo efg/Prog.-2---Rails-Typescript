@@ -1,7 +1,16 @@
 name: ts-ror-dev
 
 # Vanilla Docker Compose development stack.
-# T1: MySQL 8.4 database service (Rails API + Vite/React services land in later tasks).
+# - db:       MySQL 8.4 (T1)
+# - api:      Rails 8.1 API on Ruby 3.4 (T2)
+#
+# NOTE on source paths (sandboxed environments only): some sandboxes run the
+# Docker CLI and the Docker daemon in different filesystem namespaces.
+#   - BACKEND_BUILD_CONTEXT is resolved by the *client* (compose build context)
+#   - BACKEND_SRC is resolved by the *daemon* (runtime bind mount into api)
+# On a normal machine both default to ./backend and work as-is. In a
+# sandbox, set BACKEND_SRC to the daemon-visible copy of the tree (e.g. a
+# Docker volume mount of this workspace) while leaving the context default.
 
 services:
   db:
@@ -26,6 +35,31 @@ services:
       timeout: 5s
       retries: 24
       start_period: 15s
+
+  api:
+    build:
+      context: ${BACKEND_BUILD_CONTEXT:-./backend}
+      dockerfile: Dockerfile
+    environment:
+      RAILS_ENV: development
+      # Database service connection (matches db service defaults above).
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: ${MYSQL_DATABASE:-app_development}
+      DB_USERNAME: ${MYSQL_USER:-devuser}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-devpass}
+      # Origin the browser-side frontend will call us from (used later by CORS, T5).
+      FRONTEND_ORIGIN: http://localhost:5173
+    ports:
+      - "3000:3000"
+    volumes:
+      # Live code reloading: host file edits are seen by the running server.
+      # Gems stay in the image (BUNDLE_PATH=/usr/local/bundle) so the mount
+      # does not shadow them.
+      - ${BACKEND_SRC:-./backend}:/app
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   db_data:
