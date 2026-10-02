@@ -12,6 +12,11 @@ allowed_origins = %w[
   http://localhost:5174
   http://127.0.0.1:5173
   http://127.0.0.1:5174
+  # The compose service name, for browsers/clients that reach the dev
+  # server via the compose network (e.g. headless-browser E2E in a
+  # container, or a colleague's machine mapped to the service host).
+  http://frontend:5173
+  http://frontend:5174
 ]
 allowed_origins << ENV["FRONTEND_ORIGIN"] if ENV["FRONTEND_ORIGIN"].present?
 
