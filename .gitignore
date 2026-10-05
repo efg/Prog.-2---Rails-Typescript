@@ -2,6 +2,9 @@
 .DS_Store
 
 # Local environment overrides (compose defaults live in docker-compose.yml)
+# .env holds the REQUIRED phpMyAdmin credentials (DB_USERNAME / DB_PASSWORD);
+# it is local-only and must never be committed. See .env.example.
+.env
 .env.local
 .env.*.local
 

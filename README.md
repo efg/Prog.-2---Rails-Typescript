@@ -2,15 +2,20 @@
 
 A vanilla Docker Compose development stack:
 
-| Service    | What it runs                                   | Host port* |
-| ---------- | ---------------------------------------------- | ---------- |
-| `db`       | MySQL 8.4 (`mysql:8.4`)                        | 3307       |
-| `api`      | Rails 8.1 API on Ruby 3.4 (`ruby:3.4` base)    | 3000       |
-| `frontend` | Vite 8 + React 19 dev server with HMR (node 24)| 5174       |
+| Service    | What it runs                                   | Host port*  |
+| ---------- | ---------------------------------------------- | ----------- |
+| `db`       | MySQL 8.4 (`mysql:8.4`)                        | (none)**    |
+| `api`      | Rails 8.1 API on Ruby 3.4 (`ruby:3.4` base)    | 3000        |
+| `frontend` | Vite 8 + React 19 dev server with HMR (node 24)| 5174        |
+| `phpmyadmin` | Browser GUI for the DB (`phpmyadmin:5.2`)    | 8080        |
 
-\* Default host ports in **this workspace**, where 3306/5173 are occupied by
-unrelated local services. Override with `DB_HOST_PORT` / `FRONTEND_HOST_PORT`
+\* Default host port in **this workspace**, where 5173 is occupied by an
+unrelated local service. Override with `FRONTEND_HOST_PORT` / `PMA_HTTP_PORT`
 (see "Configuration" below).
+
+\** `db` publishes **no host port** — MySQL is reachable only inside the
+compose network (`db:3306`), never from the public network. The phpMyAdmin
+GUI (http://localhost:8080) is the way to browse the database.
 
 The Rails API seeds three sample messages into MySQL and serves them at
 `GET /messages`; the React app fetches that endpoint and renders the list.
@@ -18,13 +23,15 @@ The Rails API seeds three sample messages into MySQL and serves them at
 ## Quickstart
 
 ```sh
+# DB_USERNAME / DB_PASSWORD (phpMyAdmin) are required — see .env.example
+cp .env.example .env
 docker compose up --build
 ```
 
 That's the whole command. The stack:
 
 1. starts `db` and waits for its `mysqladmin ping` healthcheck
-   (`api` declares `depends_on: db: condition: service_healthy`),
+   (`api` and `phpmyadmin` declare `depends_on: db: condition: service_healthy`),
 2. boots the API, creating the database if missing (idempotent), running
    migrations and (re)seeding sample data — see
    `backend/bin/docker-entrypoint.sh`,
@@ -35,6 +42,8 @@ Then open:
 - **App (frontend):** http://localhost:5174
 - **API sample data:** http://localhost:3000/messages
 - **API health:** http://localhost:3000/up
+- **Database GUI (phpMyAdmin):** http://localhost:8080 — log in with
+  `devuser` / `devpass` (the MySQL app user; see `.env` / `.env.example`)
 
 ### Verify the full chain from the command line
 
@@ -102,17 +111,26 @@ re-running it on every container start never duplicates rows. Add your own:
 then `docker compose restart api` (or `docker compose exec api bundle exec
 rails db:seed`).
 
-## Configuration (env vars, all with defaults)
+## Configuration (env vars)
+
+`DB_USERNAME` / `DB_PASSWORD` are **required** (no defaults): copy
+`.env.example` to `.env` before the first `docker compose up`. All other
+variables have defaults.
 
 | Variable                | Default             | Where            | Purpose                          |
 | ----------------------- | ------------------- | ---------------- | -------------------------------- |
 | `MYSQL_ROOT_PASSWORD`   | `rootpass`          | `db`             | MySQL root password              |
 | `MYSQL_DATABASE`        | `app_development`   | `db`             | App database (created by MySQL)  |
 | `MYSQL_USER` / `MYSQL_PASSWORD` | `devuser` / `devpass` | `db`       | App MySQL user                   |
-| `DB_HOST_PORT`          | `3307`              | `db` ports       | Host port for MySQL              |
+| `DB_USERNAME` / `DB_PASSWORD` | *(required, no default — see `.env.example`)* | `phpmyadmin` | phpMyAdmin login (MySQL app user) |
+| `PMA_HOST` / `PMA_PORT` | `db` / `3306`       | `phpmyadmin`     | MySQL server the GUI connects to |
+| `PMA_HTTP_PORT`         | `8080`              | `phpmyadmin` ports | Host port for the GUI         |
 | `DB_HOST/PORT/USERNAME/PASSWORD/DATABASE` | (compose) | `api`  | Rails connection (see `backend/config/database.yml`) |
 | `FRONTEND_HOST_PORT`    | `5174`              | `frontend` ports | Host port for the Vite dev server|
 | `FRONTEND_ORIGIN`       | (unset)             | `api`            | Extra allowed CORS origin        |
+
+Note: `db` publishes no host port, so there is no `DB_HOST_PORT` — MySQL is
+intentionally not reachable from the host or the public network.
 
 Allowed CORS origins are set in `backend/config/initializers/cors.rb`:
 the Vite dev origins (`http://localhost:5173|5174`, `127.0.0.1` variants,
@@ -147,13 +165,21 @@ docker compose up --build
   `server.allowedHosts` in `frontend/vite.config.js`).
 - MySQL data persists in the named volume `db_data` across
   `docker compose down` / `up` (only `docker compose down -v` wipes it).
+- **MySQL is not published to the host:** the `db` service has no `ports:`
+  entry, so it is reachable only on the compose network (`db:3306`) — by
+  `api` and by `phpmyadmin`. Use the phpMyAdmin GUI (http://localhost:8080)
+  to browse or query the database; there is no host port to connect to.
+- `DB_USERNAME` / `DB_PASSWORD` (phpMyAdmin credentials) are required and
+  read from `.env` (see `.env.example`). `.env` is gitignored — never commit
+  it.
 - Credentials are dev defaults for a local, non-public stack — don't reuse
   them anywhere that matters.
 
 ## Repo layout
 
 ```
-docker-compose.yml      # the stack (db, api, frontend)
+docker-compose.yml      # the stack (db, phpmyadmin, api, frontend)
+.env.example             # template for the required .env (DB_USERNAME/DB_PASSWORD)
 backend/                # Rails 8.1 API (Dockerfile, bin/, app/, config/, db/)
 frontend/               # Vite 8 + React 19 app (src/, vite.config.js)
 e2e/                    # dependency-free headless-browser check (browser-check.mjs, fwd3000.mjs)
