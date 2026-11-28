@@ -8,11 +8,15 @@
 //      how "localhost:3000" is made to work inside the browser container),
 //   3. asserts the sample messages actually rendered in the DOM.
 //
-// Usage (from a container on the ts-ror-dev compose network):
+// Usage (from a container on the stack's compose network, ts-ror-dev_default):
 //   node fwd3000.mjs &            # forward localhost:3000 -> api:3000
-//   /ms-playwright/chromium_headless_shell-1155/chrome-linux/headless_shell \
+//   <headless-shell binary> \
 //     --headless --no-sandbox --disable-gpu --remote-debugging-port=9222 \
 //     --user-data-dir=/tmp/chrome-e2e about:blank &
+//   # The binary path depends on the Playwright image version
+//   # (run `ls /ms-playwright` inside it to find yours):
+//   #   v1.50.0-jammy: /ms-playwright/chromium_headless_shell-1155/chrome-linux/headless_shell
+//   #   v1.57.0-jammy: /ms-playwright/chromium_headless_shell-1200/chrome-headless-shell-linux64/chrome-headless-shell
 //   node browser-check.mjs        # this script
 //
 // Optional args: node browser-check.mjs [pageUrl] [cdpBaseUrl]

@@ -11,9 +11,12 @@ name: ts-ror-dev
 # Docker CLI and the Docker daemon in different filesystem namespaces.
 #   - BACKEND_BUILD_CONTEXT is resolved by the *client* (compose build context)
 #   - BACKEND_SRC is resolved by the *daemon* (runtime bind mount into api)
-# On a normal machine both default to ./backend and work as-is. In a
-# sandbox, set BACKEND_SRC to the daemon-visible copy of the tree (e.g. a
-# Docker volume mount of this workspace) while leaving the context default.
+# On a normal machine both default to ./backend and work as-is. In a sandbox,
+# set BACKEND_SRC to an absolute path on the daemon host and ship the tree
+# there first (README: "Sandboxed environments" for the tar-over-stdin
+# recipe). A named volume is not a valid value: Compose v5.7 rejects
+# service-level named volumes that are not declared in the top-level
+# `volumes:` section.
 
 services:
   db:
@@ -68,7 +71,9 @@ services:
       # Origin the browser-side frontend will call us from (used later by CORS, T5).
       FRONTEND_ORIGIN: http://localhost:5173
     ports:
-      - "3000:3000"
+      # 3000 matches the URL the React app hard-codes (frontend/src/App.jsx);
+      # override the host side with API_HOST_PORT if 3000 is taken.
+      - "${API_HOST_PORT:-3000}:3000"
     volumes:
       # Live code reloading: host file edits are seen by the running server.
       # Gems stay in the image (BUNDLE_PATH=/usr/local/bundle) so the mount
