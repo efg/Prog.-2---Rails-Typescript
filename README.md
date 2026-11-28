@@ -329,6 +329,35 @@ does **not** work as `BACKEND_SRC` — recent Compose rejects service-level
 named volumes unless they are declared in the top-level `volumes:` section of
 `docker-compose.yml`.)
 
+Two gotchas if your `frontend/node_modules` is a symlink (some workspaces
+share one `node_modules` across checkouts that way):
+
+- Do **not** work around the symlink with `tar --dereference`: that flag also
+  flattens the relative symlinks *inside* `node_modules/.bin/`, and the Vite
+  CLI then crashes on boot with
+  `Cannot find module '/app/node_modules/dist/node/cli.js'`. `npm ci` is the
+  fix — it replaces the symlink with a real tree whose internal symlinks
+  survive a plain `tar`.
+- `npm ci` will also **empty the directory the symlink points to** (npm's
+  `node_modules` cleanup follows links), so any other checkout sharing that
+  `node_modules` will need its own `npm ci` afterwards.
+
+**Re-shipping the daemon-side copies while the stack is running.**
+If you re-run the tar commands above over an existing `/opt/ts-ror-dev-src`
+copy, do **not** `rm -rf` those directories while `api` / `frontend` are
+running: they are the *bind-mount sources* of the live containers, so
+deleting them unlinks the files under the containers' `/app` (every route
+then 404s, and `docker exec` can fail with "possible container breakout
+detected"). Stop the stack, re-ship, then start again:
+
+```sh
+docker compose down
+docker run --rm -v /opt/ts-ror-dev-src:/d alpine \
+  sh -c 'rm -rf /d/backend /d/frontend && mkdir -p /d/backend /d/frontend'
+# re-run the two `tar ... | docker run -i ...` lines from above, then:
+docker compose up -d --build
+```
+
 **I can't connect to MySQL from my machine (no host port).**
 That's by design — `db` publishes no host port (see the note under the
 service table). Use the phpMyAdmin GUI at http://localhost:8080 (login
