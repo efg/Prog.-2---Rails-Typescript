@@ -12,7 +12,9 @@ export default defineConfig({
     strictPort: true,
     // Vite validates the request Host header; allow the compose service
     // name ("frontend") in addition to the default localhost hosts so the
-    // app is reachable from other containers and host-mapped ports.
-    allowedHosts: ['frontend', 'localhost'],
+    // app is reachable from other containers, host-mapped ports, and
+    // host.docker.internal (Docker-outside-of-Docker clients that reach the
+    // published port by the host's name).
+    allowedHosts: ['frontend', 'localhost', 'host.docker.internal'],
   },
 })
