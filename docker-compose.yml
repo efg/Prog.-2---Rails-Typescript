@@ -1,0 +1,104 @@
+name: ts-ror-dev
+
+# Vanilla Docker Compose development stack.
+# - db:         MySQL 8.4 (T1) — internal to the compose network, no host port
+# - api:        Rails 8.1 API on Ruby 3.4 (T2)
+# - frontend:   Vite 8 + React 19 dev server with HMR (T4)
+# - phpmyadmin: browser GUI for the DB (T7); the only way to reach MySQL
+#              from the host (e.g. http://localhost:8080)
+#
+# NOTE on source paths (sandboxed environments only): some sandboxes run the
+# Docker CLI and the Docker daemon in different filesystem namespaces.
+#   - BACKEND_BUILD_CONTEXT is resolved by the *client* (compose build context)
+#   - BACKEND_SRC is resolved by the *daemon* (runtime bind mount into api)
+# On a normal machine both default to ./backend and work as-is. In a sandbox,
+# set BACKEND_SRC to an absolute path on the daemon host and ship the tree
+# there first (README: "Sandboxed environments" for the tar-over-stdin
+# recipe). A named volume is not a valid value: Compose v5.7 rejects
+# service-level named volumes that are not declared in the top-level
+# `volumes:` section.
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-app_development}
+      MYSQL_USER: ${MYSQL_USER:-devuser}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-devpass}
+    # Intentionally NO `ports:` — MySQL is not published to the host, so it is
+    # reachable only on the compose network as db:3306 (by `api`, and by
+    # `phpmyadmin` below for the GUI). Not exposed to the public network.
+    volumes:
+      - db_data:/var/lib/mysql
+    # Explicit health check: the mysql:8.4 image ships none, and T2's
+    # `depends_on: condition: service_healthy` relies on this.
+    # CMD-SHELL so the container env var expands; `$$` escapes compose interpolation.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: rails_dev_phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PMA_HOST: ${PMA_HOST:-db}
+      PMA_PORT: "3306"
+      PMA_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      PMA_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "${PMA_HTTP_PORT:-8080}:80"       # public GUI, e.g. http://localhost:8080
+
+  api:
+    build:
+      context: ${BACKEND_BUILD_CONTEXT:-./backend}
+      dockerfile: Dockerfile
+    environment:
+      RAILS_ENV: development
+      # Database service connection (matches db service defaults above).
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: ${MYSQL_DATABASE:-app_development}
+      DB_USERNAME: ${MYSQL_USER:-devuser}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-devpass}
+      # Origin the browser-side frontend will call us from (used later by CORS, T5).
+      FRONTEND_ORIGIN: http://localhost:5173
+    ports:
+      # 3000 matches the URL the React app hard-codes (frontend/src/App.jsx);
+      # override the host side with API_HOST_PORT if 3000 is taken.
+      - "${API_HOST_PORT:-3000}:3000"
+    volumes:
+      # Live code reloading: host file edits are seen by the running server.
+      # Gems stay in the image (BUNDLE_PATH=/usr/local/bundle) so the mount
+      # does not shadow them.
+      - ${BACKEND_SRC:-./backend}:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: node:24
+    working_dir: /app
+    # Vite dev server with HMR (vite.config.js: host 0.0.0.0, port 5173).
+    command: ["npm", "run", "dev"]
+    ports:
+      # Host port defaults to 5174 in this workspace (host 5173 is taken by an
+      # unrelated local Vite); override with FRONTEND_HOST_PORT if needed.
+      - "${FRONTEND_HOST_PORT:-5174}:5173"
+    volumes:
+      # Live HMR: host file edits are picked up by the running dev server.
+      # node_modules lives in this same mounted tree (installed once with
+      # `npm install`), so no extra volume is needed.
+      - ${FRONTEND_SRC:-./frontend}:/app
+    depends_on:
+      - api
+
+volumes:
+  db_data:
