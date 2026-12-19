@@ -1,0 +1,97 @@
+openapi: "3.0.3"
+info:
+  title: "TS/RoR Dev Stack API"
+  description: |
+    The Rails API behind the React + Vite dev stack. It serves the seeded
+    sample messages from MySQL and reports its own health status.
+
+    This document is the single source of truth for the API contract: it is
+    edited by hand in `backend/config/openapi.yml` and served to the
+    Swagger UI at `GET /docs` (see docs/swagger.md).
+  version: "1.0.0"
+servers:
+  - url: /
+    description: "This API (same origin as the docs page)"
+tags:
+  - name: messages
+    description: Read the seeded sample messages
+  - name: health
+    description: Container health check
+paths:
+  /messages:
+    get:
+      tags: [messages]
+      summary: List all messages
+      description: Returns every message, ordered by id. This is the endpoint the React frontend calls.
+      operationId: listMessages
+      responses:
+        "200":
+          description: The list of messages.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+        "500":
+          description: The database could not be reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /up:
+    get:
+      tags: [health]
+      summary: Health check
+      description: A lightweight endpoint used by containers and load balancers to verify that the API is up.
+      operationId: healthCheck
+      responses:
+        "200":
+          description: The API is alive.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+components:
+  schemas:
+    Message:
+      type: object
+      required:
+        - id
+        - key
+        - title
+        - body
+        - author
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          example: 1
+        key:
+          type: string
+          example: "welcome"
+        title:
+          type: string
+          example: "Welcome to the sample API"
+        body:
+          type: string
+          example: "This message was seeded into MySQL by Rails and is served as JSON by GET /messages."
+        author:
+          type: string
+          example: "seed"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          example: "database unavailable"
