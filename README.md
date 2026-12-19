@@ -27,6 +27,15 @@ Node, or MySQL on your machine** — they all live inside the containers.
 The Rails API seeds three sample messages into MySQL and serves them at
 `GET /messages`; the React app fetches that endpoint and renders the list.
 
+The backend also ships two developer-facing systems, both documented in the
+[`docs/`](docs/README.md) folder:
+
+- **Cucumber (BDD)** — a Gherkin feature suite that tests the API through the
+  real Rails app: see [docs/cucumber.md](docs/cucumber.md).
+- **Swagger / OpenAPI** — the API contract (`backend/config/openapi.yml`)
+  plus a Swagger UI page served at `GET /docs`: see
+  [docs/swagger.md](docs/swagger.md).
+
 ## 1. Prerequisites
 
 Before you start, make sure you have these installed on your computer:
@@ -114,6 +123,7 @@ You expect `db` to read `Up (healthy)`, and `api`, `frontend`, and
 - **Frontend (React app):** http://localhost:5174
 - **API sample data (JSON):** http://localhost:3000/messages
 - **API health check:** http://localhost:3000/up
+- **API docs (Swagger UI):** http://localhost:3000/docs
 - **Database GUI (phpMyAdmin):** http://localhost:8080 — log in with
   `devuser` / `devpass`
 
@@ -411,7 +421,46 @@ Notes:
 ```
 docker-compose.yml      # the stack (db, phpmyadmin, api, frontend)
 .env.example             # template for the required .env (DB_USERNAME/DB_PASSWORD)
-backend/                # Rails 8.1 API (Dockerfile, bin/, app/, config/, db/)
+backend/                # Rails 8.1 API (Dockerfile, bin/, app/, config/, db/, features/)
 frontend/               # Vite 8 + React 19 app (src/, vite.config.js)
 e2e/                    # optional headless-browser end-to-end check
+docs/                   # Cucumber + Swagger guides (see below)
 ```
+
+## 10. Testing the API with Cucumber (BDD)
+
+The backend has a Cucumber feature suite that exercises the live Rails API
+through Rack::Test: Gherkin scenarios live in `backend/features/`, the step
+definitions in `backend/features/step_definitions/`, and the environment
+bootstrap in `backend/features/support/env.rb`.
+
+Run the suite (from the repo root, with the stack up):
+
+```sh
+# Run all features
+docker compose exec api bundle exec cucumber
+
+# Run a single feature file
+docker compose exec api bundle exec cucumber features/messages.feature
+
+# Re-run only what failed last time
+docker compose exec api bundle exec cucumber --profile rerun
+```
+
+The full guide — how to write new scenarios, the available step helpers, and
+gotchas (database cleaning, `@allow-rescue`, tags) — lives in
+[docs/cucumber.md](docs/cucumber.md).
+
+## 11. API documentation (OpenAPI / Swagger)
+
+The API publishes its contract as an OpenAPI 3.0 document
+(`backend/config/openapi.yml`), served by the app itself:
+
+- **Swagger UI:** http://localhost:3000/docs — browse the endpoints and fire
+  real requests at the live API.
+- **Raw spec:** http://localhost:3000/docs/openapi.yml
+
+The spec is hand-written YAML (the source of truth) and is read per request,
+so edits show up immediately after a reload. The full guide — how to extend
+the spec, conventions, and validation tips — lives in
+[docs/swagger.md](docs/swagger.md).

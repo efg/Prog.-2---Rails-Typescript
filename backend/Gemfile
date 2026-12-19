@@ -29,3 +29,10 @@ group :development, :test do
   # Static analysis for security vulnerabilities [https://brakemanscanner.org/]
   gem "brakeman", require: false
 end
+
+group :test do
+  # BDD / acceptance testing with Gherkin feature files.
+  # The scenarios live in backend/features/ and talk to the real app through
+  # Rack::Test (see docs/cucumber.md for the full guide).
+  gem "cucumber-rails", require: false
+end
